@@ -1,190 +1,73 @@
-import pygame
-import time
-import random
-import tkinter as tk
-from tkinter import messagebox
-# Initialize Pygame
+import pygame, sys, math
+
 pygame.init()
-
-# Display settings
-display_width = 800
-display_height = 600
-
-# Colors
-BLACK = (0, 0, 0)
-WHITE = (255, 255, 255)
-RED = (255, 0, 0)
-GREEN=(0,25,0)
-GRAY=(180,180,180)
-
-# Game display and clock
-gameDisplay= pygame.display.set_mode((display_width, display_height))
-pygame.display.set_caption('Racer')
+WIDTH, HEIGHT = 1000, 700
+screen = pygame.display.set_mode((WIDTH, HEIGHT))
 clock = pygame.time.Clock()
-font=pygame.font.SysFont(None, 40)
-# Car image
-carImg = pygame.image.load('racer.png')
-car_width, car_height = 150, 100
-carImg = pygame.transform.scale(carImg, (car_width, car_height))
 
-# Draw obstacle
-def danger(dangerx, dangery, dangerw, dangerh, color):
-    pygame.draw.rect(gameDisplay, color, [dangerx, dangery, dangerw, dangerh])
+# Road parameters
+road_segments = 200
+segment_length = 200
+camera_height = 1000
+camera_depth = 1 / math.tan(math.radians(60) / 2)
 
-# Draw car
-def car(x, y):H
-    gameDisplay.blit(carImg, (x, y))
+def project(x, y, z, camera_x, camera_y, camera_z):
+    dz = z - camera_z
+    if dz == 0:   # avoid division by zero
+        dz = 0.0001
+    scale = camera_depth / dz
+    screen_x = int((1 + scale * (x - camera_x)) * WIDTH / 2)
+    screen_y = int((1 - scale * (y - camera_y)) * HEIGHT / 2)
+    return screen_x, screen_y, scale
+ 
 
-# Display dodged count
-def danger_dodged(count):
-    font = pygame.font.SysFont(None, 25)
-    text = font.render("Dodged: " + str(count), True, BLACK)
-    gameDisplay.blit(text, (0, 0))
+def draw_road(camera_pos):
+    screen.fill((135, 206, 235))  # Sky blue
+    road_color = (50, 50, 50)
+    grass_color = (16, 200, 16)
+    rumble_color = (255, 255, 255)
 
-# Text rendering utility
-def text_objects(text, font, color):
-    textsurface = font.render(text, True, color)
-    return textsurface, textsurface.get_rect()
+    base_y = HEIGHT
+    base_x = WIDTH // 2
+    base_w = WIDTH
 
-# Show message and wait
-def message_display(text):
-    largeText = pygame.font.Font('freesansbold.ttf', 50)
-    TextSurf, TextRect = text_objects(text, largeText, RED)
-    TextRect.center = ((display_width / 2), (display_height / 2))
-    gameDisplay.blit(TextSurf, TextRect)
-    pygame.display.update()
-    wait_for_restart()
+    for i in range(road_segments, 0, -1):
+        z = i * segment_length
+        x1, y1, s1 = project(-1, 0, z, camera_pos[0], camera_pos[1], camera_pos[2])
+        x2, y2, s2 = project(1, 0, z, camera_pos[0], camera_pos[1], camera_pos[2])
 
-# Wait for user to restart or quit
-def wait_for_restart():
+        road_w1 = int(WIDTH * s1)
+        road_w2 = int(WIDTH * s2)
+
+        # Grass
+        pygame.draw.polygon(screen, grass_color, [(0, y1), (WIDTH, y1), (WIDTH, y2), (0, y2)])
+        # Road
+        pygame.draw.polygon(screen, road_color, [
+            (x1 - road_w1, y1), (x1 + road_w1, y1),
+            (x2 + road_w2, y2), (x2 - road_w2, y2)
+        ])
+        # Rumble strips
+        pygame.draw.polygon(screen, rumble_color, [
+            (x1 - road_w1 - 20, y1), (x1 - road_w1, y1),
+            (x2 - road_w2, y2), (x2 - road_w2 - 20, y2)
+        ])
+        pygame.draw.polygon(screen, rumble_color, [
+            (x1 + road_w1, y1), (x1 + road_w1 + 20, y1),
+            (x2 + road_w2 + 20, y2), (x2 + road_w2, y2)
+        ])
+
+def main():
+    camera_pos = [0, 150, 0]  # x, y, z
     while True:
-        for event in pygame.event.get():
-            if event.type == pygame.QUIT:
-                pygame.quit()
-                quit()
-            if event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_r:
-                    game_loop()
-                    return
-                elif event.key == pygame.K_q:
-                    pygame.quit()
-                    quit()
-
-# On crash
-def crash():
-    message_display("CRASHED! Press R to Restart or Q to Quit")
-
-# Main game loop
-def game_loop():
-    x = (display_width * 0.45)
-    y = (display_height * 0.8)
-    x_change = 0
-
-    danger_startx = random.randrange(0, display_width - 50)
-    danger_starty = -600
-    danger_speed = 7
-    danger_width = 50
-    danger_height = 50
-    dodged = 0
-
-    gameExit = False
-def draw_confirmation_box():
-    box_rect = pygame.Rect(200, 200, 400, 200)
-    pygame.draw.rect(gameDisplay, GRAY, box_rect)
-    pygame.draw.rect(gameDisplay, BLACK, box_rect, 4)
-
-    # Text
-    text = font.render("Do you want to resume or quit?", True, BLACK)
-    gameDisplay.blit(text, (box_rect.x + 30, box_rect.y + 40))
-
-    # Buttons
-    resume_button = pygame.Rect(220, 300, 150, 50)
-    quit_button = pygame.Rect(430, 300, 150, 50)
-
-    pygame.draw.rect(gameDisplay, GREEN, resume_button)
-    pygame.draw.rect(gameDisplay, RED, quit_button)
-
-    resume_text = font.render("Resume", True, BLACK)
-    quit_text = font.render("Quit", True, BLACK)
-
-    gameDisplay.blit(resume_text, (resume_button.x + 30, resume_button.y + 10))
-    gameDisplay.blit(quit_text, (quit_button.x + 45, quit_button.y + 10))
-
-    return resume_button, quit_button
-
-# Game loop
-paused = True
-running = True
-
-while running:
-    gameDisplay.fill(WHITE)
-
-    if paused:
-        resume_btn, quit_btn = draw_confirmation_box()
-    else:
-        game_text = font.render("Game Running... Press P to pause", True, BLACK)
-        gameDisplay.blit(game_text, (200, 280))
-
-    for event in pygame.event.get():
-        if event.type == pygame.QUIT:
-            running = False
-
-        if paused and event.type == pygame.MOUSEBUTTONDOWN:
-            if resume_btn.collidepoint(event.pos):
-                paused = False
-            elif quit_btn.collidepoint(event.pos):
+        for e in pygame.event.get():
+            if e.type == pygame.QUIT:
                 pygame.quit()
                 sys.exit()
 
-        if not paused and event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_p:
-                paused = True    
+        camera_pos[2] += 10  # Move forward
 
-    while not gameExit:
-        for event in pygame.event.get():
-            if event.type == pygame.QUIT:
-                pygame.quit()
-                quit()
-
-            if event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_LEFT:
-                    x_change = -5
-                if event.key == pygame.K_RIGHT:
-                    x_change = 5
-
-            if event.type == pygame.KEYUP:
-                if event.key == pygame.K_LEFT or event.key == pygame.K_RIGHT:
-                    x_change = 0
-
-        x += x_change
-
-        gameDisplay.fill(white)
-        danger(danger_startx, danger_starty, danger_width, danger_height, red)
-        danger_starty += danger_speed
-        car(x, y)
-        danger_dodged(dodged)
-
-        # Check bounds
-        if x > display_width - car_width or x < 0:
-            crash()
-
-        # Respawn obstacle
-        if danger_starty > display_height:
-            danger_starty = 0 - danger_height
-            danger_startx = random.randrange(0, display_width - danger_width)
-            dodged += 1
-            danger_speed += 0.5
-
-        # Collision detection
-        if y < danger_starty + danger_height and y + car_height > danger_starty:
-            if x < danger_startx + danger_width and x + car_width > danger_startx:
-                crash()
-
-        pygame.display.update()
+        draw_road(camera_pos)
+        pygame.display.flip()
         clock.tick(60)
 
-
-# Start game
-game_loop()
-pygame.quit()
-quit()
+main()
